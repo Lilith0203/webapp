@@ -134,13 +134,23 @@ app.use(async (ctx, next) => {
   const isOptionalAuthGetColors =
     ctx.method === 'GET' && ctx.path === '/api/colors';
 
+  const isOptionalAuthGetArticle =
+    ctx.method === 'GET' &&
+    (ctx.path === '/api/article' || /^\/api\/article\/\d+$/.test(ctx.path));
+
+  const isOptionalAuthGetInteractItems =
+    ctx.method === 'GET' &&
+    (ctx.path === '/api/recommended-items' || ctx.path === '/api/top-items');
+
   if (
     isOptionalAuthGetGrid ||
     isOptionalAuthPostComment ||
     isOptionalAuthPostMaterialIds ||
     isOptionalAuthGetItemComments ||
     isOptionalAuthGetWorkDetail ||
-    isOptionalAuthGetColors
+    isOptionalAuthGetColors ||
+    isOptionalAuthGetArticle ||
+    isOptionalAuthGetInteractItems
   ) {
     const header = (ctx.headers && (ctx.headers.authorization || ctx.headers.Authorization)) || '';
     const token = typeof header === 'string' && header.startsWith('Bearer ')

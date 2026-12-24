@@ -96,6 +96,12 @@ export const Articles = sequelize.define('Articles', {
         type: DataTypes.INTEGER,
         allowNull: true
     },
+    /** 0 公开，1 私密（仅作者可见） */
+    isPrivate: {
+        type: DataTypes.INTEGER,
+        allowNull: false,
+        defaultValue: 0
+    },
     isDeleted: {
         type: DataTypes.INTEGER,
         allowNull: false,

@@ -2,7 +2,8 @@ import * as utils from 'utility';
 import { uploadToOSS, generateSignedUrl } from '../oss.mjs';
 import multer from '@koa/multer';
 import config from 'config'
-import { Comment, User } from '../orm.mjs';
+import { Comment, User, Articles } from '../orm.mjs';
+import { canViewArticle } from './article.mjs';
 import ConfigSetting from '../util/config.mjs';
 import { Op } from 'sequelize';
 
@@ -254,6 +255,21 @@ async function addComment(ctx, next) {
         const uid = getAuthedUserId(ctx);
         const isLoggedIn = uid != null && !Number.isNaN(uid) && uid > 0;
 
+        if (parseInt(type, 10) === 1) {
+            const article = await Articles.findOne({
+                where: { id: parseInt(itemId, 10), isDeleted: 0 },
+                attributes: ['id', 'userId', 'isPrivate', 'isDeleted']
+            });
+            if (!canViewArticle(article, uid)) {
+                ctx.status = 404;
+                ctx.body = {
+                    success: false,
+                    message: '文章不存在'
+                };
+                return;
+            }
+        }
+
         if (isReply && !isLoggedIn) {
             ctx.status = 401;
             ctx.body = {
@@ -387,6 +403,17 @@ async function getComments(ctx, next) {
         if (!isNaN(itemId)) {
             // 前台详情：只按「是否公开展示」筛选，与管理员未读/已读无关
             whereCondition.isApproved = 1;
+            if (String(type) === '1') {
+                const article = await Articles.findOne({
+                    where: { id: itemId, isDeleted: 0 },
+                    attributes: ['id', 'userId', 'isPrivate', 'isDeleted']
+                });
+                if (!canViewArticle(article, getAuthedUserId(ctx))) {
+                    ctx.status = 404;
+                    ctx.body = { success: false, message: '文章不存在' };
+                    return;
+                }
+            }
         } else {
             // 管理后台：只有未读 / 已读两种（非已读即未读）
             whereCondition.adminRead = approvalStatus === 'read' ? 1 : 0;

@@ -7,6 +7,12 @@ import {
     serializeWorkListRow
 } from '../util/worksListSerialize.mjs';
 import { applyWorksOwnerScope } from '../util/workOwnerScope.mjs';
+import { articleVisibilityWhere } from './article.mjs';
+
+function getAuthedUserId(ctx) {
+    const id = ctx && ctx.state && ctx.state.user && ctx.state.user.id;
+    return typeof id === 'number' || typeof id === 'string' ? parseInt(id, 10) : null;
+}
 
 async function findWorksByIdsWithScope(itemIds, scope, ctx) {
     const baseWhere = { id: { [Op.in]: itemIds }, isDeleted: 0 };
@@ -504,7 +510,8 @@ async function getRecommendedItems(ctx, next) {
                     id: {
                         [Op.in]: itemIds
                     },
-                    isDeleted: 0
+                    isDeleted: 0,
+                    ...articleVisibilityWhere(getAuthedUserId(ctx))
                 }
             });
             
@@ -640,7 +647,8 @@ async function getTopItems(ctx, next) {
                     id: {
                         [Op.in]: itemIds
                     },
-                    isDeleted: 0
+                    isDeleted: 0,
+                    ...articleVisibilityWhere(getAuthedUserId(ctx))
                 }
             });
             

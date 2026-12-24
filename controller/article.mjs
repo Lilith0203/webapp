@@ -20,28 +20,65 @@ function requireAdmin(ctx) {
     return true;
 }
 
+function normalizePrivateFlag(value) {
+    return value === true || value === 1 || value === '1' ? 1 : 0;
+}
+
+function isArticlePrivate(article) {
+    return Number(article?.isPrivate) === 1;
+}
+
+function canViewArticle(article, userId) {
+    if (!article || Number(article.isDeleted) === 1) return false;
+    if (!isArticlePrivate(article)) return true;
+    return userId != null && Number(article.userId) === Number(userId);
+}
+
+function articleVisibilityWhere(userId) {
+    if (userId) {
+        return {
+            [Op.or]: [
+                { isPrivate: 0 },
+                { isPrivate: null },
+                { userId }
+            ]
+        };
+    }
+    return {
+        [Op.or]: [
+            { isPrivate: 0 },
+            { isPrivate: null }
+        ]
+    };
+}
+
 //GET /api/article
 async function article(ctx, next) {
     let page = parseInt(ctx.query.page) || 1;
     let size = parseInt(ctx.query.size) || 10;
     let tag = ctx.query.tag || '';
     let search = ctx.query.search ? ctx.query.search : '';
+    const userId = getAuthedUserId(ctx);
+    const andParts = [articleVisibilityWhere(userId)];
+    if (search) {
+        andParts.push({
+            [Op.or]: [
+                { title: { [Op.like]: `%${search}%` } },
+                { abbr: { [Op.like]: `%${search}%` } }
+            ]
+        });
+    }
     let {count, rows} = await Articles.findAndCountAll({
         where: {
             isDeleted: 0,
-            ...(search ? {
-                [Op.or]: [
-                    { title: { [Op.like]: `%${search}%` } },
-                    { abbr: { [Op.like]: `%${search}%` } }
-                ]
-            } : {}),
+            [Op.and]: andParts,
             ...(tag ? {
                 tags: {
                     [Op.substring]: tag
                 }
             } : {})
         },
-        attributes: ['id', 'title', 'abbr', 'tags', 'classify', 'createdAt', 'updatedAt'],
+        attributes: ['id', 'userId', 'title', 'abbr', 'tags', 'classify', 'isPrivate', 'createdAt', 'updatedAt'],
         offset: (page - 1) * size,
         limit: size,
         order: [['updatedAt', 'DESC']]
@@ -72,12 +109,14 @@ async function article(ctx, next) {
 //GET /article/id
 async function article_detail(ctx, next) {
     let id = parseInt(ctx.params.id);
+    const userId = getAuthedUserId(ctx);
     let article = await Articles.findOne({
         where: {
-            id: id
+            id: id,
+            isDeleted: 0
         }
     });
-    if (article) {
+    if (article && canViewArticle(article, userId)) {
         const articleData = article.get({ plain: true });
         // 解析 tags 字符串为数组
         try {
@@ -134,6 +173,7 @@ async function article_update(ctx, next) {
             abbr: updateData.abbr,
             tags: tags,
             classify: updateData.classify,
+            isPrivate: normalizePrivateFlag(updateData.isPrivate),
             updatedAt: new Date()
         }, {
             where: {
@@ -226,6 +266,7 @@ async function article_add(ctx, next) {
             abbr: articleData.abbr,
             tags: tags,
             classify: articleData.classify,
+            isPrivate: normalizePrivateFlag(articleData.isPrivate),
             createdAt: new Date(),
             updatedAt: new Date()
         });
@@ -254,3 +295,5 @@ export default {
     'POST /api/articleAdd': article_add,
     'POST /api/article/delete': article_delete
 }
+
+export { canViewArticle, articleVisibilityWhere }
